@@ -380,14 +380,16 @@ def install_lantern() -> int:
         say("Invalid bootstrap package record; refusing to continue.", "red")
         return 1
     added = sorted(set(prior_added) | set(missing) | bootstrap_added)
-    default_hostname = prior_manifest.get("portal_hostname", "lantern")
+    default_hostname = prior_manifest.get("portal_hostname", "lantern.lan")
+    if default_hostname == "lantern":
+        default_hostname = "lantern.lan"
     while True:
         entered_hostname = input(f"Default captive portal hostname [{default_hostname}]: ").strip().lower()
         candidate = (entered_hostname or default_hostname).rstrip(".")
         if valid_portal_hostname(candidate):
             default_hostname = candidate
             break
-        say("Use a DNS hostname such as lantern (letters, digits, and hyphens; no URL or port).", "yellow")
+        say("Use a DNS hostname such as lantern.lan (letters, digits, and hyphens; no URL or port).", "yellow")
     manifest = {**prior_manifest, "version": 2, "status": "installing", "packages_missing_before_install": added,
                 "portal_hostname": default_hostname,
                 "command": str(INSTALLED_COMMAND)}
@@ -1429,9 +1431,9 @@ def setup_wizard(devices: list[dict]) -> None:
             portal["services"].append({"name": service_name, "scheme": scheme, "port": service_port, "path": path, "description": description})
         try:
             install_manifest = read_install_manifest()
-            default_hostname = install_manifest.get("portal_hostname", "lantern")
+            default_hostname = install_manifest.get("portal_hostname", "lantern.lan")
         except LanternError:
-            default_hostname = "lantern"
+            default_hostname = "lantern.lan"
         while True:
             hostname = input(f"Portal browser address [{default_hostname}] (enter 'none' to disable): ").strip().lower()
             if hostname == "none":
@@ -1440,7 +1442,7 @@ def setup_wizard(devices: list[dict]) -> None:
             if valid_portal_hostname(hostname):
                 portal["hostname"] = hostname.rstrip(".")
                 break
-            say("Use a DNS hostname such as lantern (letters, digits, and hyphens; no URL or port).", "yellow")
+            say("Use a DNS hostname such as lantern.lan (letters, digits, and hyphens; no URL or port).", "yellow")
     mode = choose("Should this be temporary or permanent?", ["Temporary (stops when you exit)", "Permanent (starts automatically after reboot)"])
     permanent = bool(mode and mode.startswith("Permanent"))
     if local_only and permanent:
