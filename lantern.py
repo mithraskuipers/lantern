@@ -1334,9 +1334,14 @@ def create_profile(ssid: str, password: str, ap: str, uplink: Optional[dict], pe
         say("Internet access: blocked for hotspot clients (local-only mode).")
         say("Client-to-client Wi-Fi traffic is isolated; laptop services remain reachable when permitted by the laptop firewall.")
         if record["portal"].get("enabled"):
-            portal_ip = get_ap_ipv4(ap) or "the hotspot gateway address"
+            portal_ip = get_ap_ipv4(ap)
             hostname = record["portal"].get("hostname")
-            say(f"Captive portal: http://{hostname}/" if hostname else f"Captive portal: http://{portal_ip}:{PORTAL_PORT}/")
+            if hostname and portal_ip:
+                say(f"Captive portal: http://{hostname}/ (if the name does not resolve, use http://{portal_ip}:{PORTAL_PORT}/)")
+            elif portal_ip:
+                say(f"Captive portal: http://{portal_ip}:{PORTAL_PORT}/")
+            else:
+                say("Captive portal: use the hotspot gateway address with port 8088.")
     else:
         say(f"Internet uplink: {uplink['device']}" if uplink else "Internet sharing uses the system's default route.")
     say("Use Undo / stop to remove it and restore the saved uplink settings.")
