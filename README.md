@@ -6,13 +6,13 @@ LANtern is a guided command-line app for creating and managing Wi-Fi hotspots on
 
 ## Features
 
-- **Dual Wi-Fi support:** Use one adapter for the internet uplink and another for the hotspot. A shared radio may not support both roles at once; LANtern warns when the adapters share a PHY.
-- **Captive portal:** Show a local portal with an optional heading, message, and links to local web services. HTTP requests are redirected to the portal. Automatic sign-in popups depend on the client device and are not guaranteed on every iOS, Android, or Windows device.
-- **Local service links:** Add service names, ports, protocols, paths, and descriptions in the setup wizard. Services must already be running and reachable through the laptop firewall.
-- **Internet sharing:** Share a connected Wi-Fi or Ethernet uplink through the access point, or let NetworkManager use the system's default route.
-- **Security choices:** Create an open hotspot or protect it with a WPA-PSK passphrase of 8–63 ASCII characters. LANtern does not offer a separate WPA3-SAE option.
-- **Standalone mode:** Create a local-only hotspot with no internet access for clients.
-- **Temporary or persistent setup:** Temporary hotspots stop when you exit LANtern. Permanent internet-sharing profiles use NetworkManager autoconnect; permanent local-only hotspots need LANtern installed so their firewall and portal services can start safely after reboot.
+- 🔌 **Dual Wi-Fi support:** Use one adapter for the internet uplink and another for the hotspot. A shared radio may not support both roles at once; LANtern warns when the adapters share a PHY.
+- 📱 **Captive portal:** Show a local portal with an optional heading, message, and links to local web services. HTTP requests are redirected to the portal. Automatic sign-in popups depend on the client device and are not guaranteed on every iOS, Android, or Windows device.
+- 🎨 **Custom services:** Add service names, ports, protocols, paths, and descriptions in the setup wizard. Services must already be running and reachable through the laptop firewall.
+- 🌐 **Internet sharing:** Share a connected Wi-Fi or Ethernet uplink through the access point, or let NetworkManager use the system's default route.
+- 🔒 **Security choices:** Create an open hotspot or protect it with a WPA-PSK passphrase of 8–63 ASCII characters. LANtern does not offer a separate WPA3-SAE option.
+- 🚫 **Standalone mode:** Create a local-only hotspot with no internet access for clients.
+- 💾 **Temporary or persistent setup:** Temporary hotspots stop when you exit LANtern. Permanent internet-sharing profiles use NetworkManager autoconnect; permanent local-only hotspots need LANtern installed so their firewall and portal services can start safely after reboot.
 
 ## Requirements and installation
 
