@@ -35,6 +35,7 @@ NFT_TABLE = "lantern"
 NFT_SET = "local_only_ifaces"
 PORTAL_SET = "portal_ifaces"
 PORTAL_PORT = 8088
+SHARED_DNSMASQ_DIR = Path("/etc/NetworkManager/dnsmasq-shared.d")
 STATE_VERSION = 1
 REQUIRED_PACKAGES = ("python3", "network-manager", "iw", "nftables")
 INSTALLED_COMMAND = Path("/usr/local/bin/lantern")
@@ -283,6 +284,18 @@ def restart_legacy_portals(state: dict) -> None:
             raise LanternError(f"Could not restart the existing captive portal service {unit.name}: {err}")
 
 
+def restart_managed_portals(state: dict) -> None:
+    for record in state["profiles"].values():
+        if not (record.get("permanent") and record.get("portal", {}).get("enabled")):
+            continue
+        unit = portal_unit_path(record["uuid"])
+        if not unit.exists():
+            continue
+        rc, _, err = run(["systemctl", "restart", unit.name], timeout=30)
+        if rc:
+            raise LanternError(f"Could not restart the captive portal service {unit.name}: {err}")
+
+
 def install_packages(packages: list[str]) -> bool:
     """Show APT's proposed changes and require consent before installing dependencies."""
     if not packages:
@@ -367,7 +380,16 @@ def install_lantern() -> int:
         say("Invalid bootstrap package record; refusing to continue.", "red")
         return 1
     added = sorted(set(prior_added) | set(missing) | bootstrap_added)
+    default_hostname = prior_manifest.get("portal_hostname", "lantern")
+    while True:
+        entered_hostname = input(f"Default captive portal hostname [{default_hostname}]: ").strip().lower()
+        candidate = (entered_hostname or default_hostname).rstrip(".")
+        if valid_portal_hostname(candidate):
+            default_hostname = candidate
+            break
+        say("Use a DNS hostname such as lantern (letters, digits, and hyphens; no URL or port).", "yellow")
     manifest = {**prior_manifest, "version": 2, "status": "installing", "packages_missing_before_install": added,
+                "portal_hostname": default_hostname,
                 "command": str(INSTALLED_COMMAND)}
     atomic_json(INSTALL_MANIFEST, manifest)
     if missing:
@@ -409,6 +431,7 @@ def install_lantern() -> int:
                 firewall_sync()
                 if any(record.get("permanent") for record in local_profiles):
                     local_only_unit(True)
+                    restart_managed_portals(state)
                     restart_legacy_portals(state)
                 clear_legacy_firewall()
     except LanternError as exc:
@@ -970,6 +993,7 @@ def remove_record(record: dict) -> bool:
         put_record(record)
         say("The hotspot profile is removed. LANtern kept its recovery record so you can retry the uplink restoration.", "yellow")
         return False
+    remove_portal_dns(record)
     forget_record(record["uuid"])
     try:
         refresh_local_only_unit()
@@ -1005,6 +1029,40 @@ def get_ap_ipv4(iface: str) -> Optional[str]:
         if isinstance(address, ipaddress.IPv4Address):
             return str(address)
     return None
+
+
+def valid_portal_hostname(hostname: str) -> bool:
+    if not isinstance(hostname, str) or len(hostname) > 253 or not hostname:
+        return False
+    labels = hostname.rstrip(".").split(".")
+    return all(1 <= len(label) <= 63 and re.fullmatch(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?", label) for label in labels)
+
+
+def portal_dnsmasq_path(uuid: str) -> Path:
+    if not re.fullmatch(r"[0-9a-fA-F-]{36}", uuid):
+        raise LanternError("Invalid NetworkManager UUID for the portal DNS entry.")
+    return SHARED_DNSMASQ_DIR / f"lantern-{uuid}.conf"
+
+
+def write_portal_dns(record: dict) -> None:
+    hostname = record.get("portal", {}).get("hostname")
+    if not hostname:
+        return
+    if not valid_portal_hostname(hostname):
+        raise LanternError("Invalid captive portal hostname in saved profile.")
+    path = portal_dnsmasq_path(record["uuid"])
+    SHARED_DNSMASQ_DIR.mkdir(parents=True, exist_ok=True)
+    # NetworkManager reads this directory for each shared connection's dnsmasq instance.
+    path.write_text(f"interface-name={hostname},{record['ap']}\n", encoding="ascii")
+
+
+def remove_portal_dns(record: dict) -> None:
+    path = portal_dnsmasq_path(record["uuid"])
+    path.unlink(missing_ok=True)
+    try:
+        SHARED_DNSMASQ_DIR.rmdir()
+    except OSError:
+        pass
 
 
 def wait_for_ap_ipv4(iface: str, timeout: int = 120) -> str:
@@ -1054,6 +1112,9 @@ small{{display:block;margin-top:24px;color:#64748b}}
 
 def portal_handler(record: dict, ap_ip: str) -> type[BaseHTTPRequestHandler]:
     page = render_portal(record, ap_ip)
+    # Captive network assistants may not resolve a private hostname while they
+    # are validating connectivity. Keep probe redirects independent of DNS.
+    portal_url = f"http://{ap_ip}:{PORTAL_PORT}/"
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "LANternPortal/1.0"
@@ -1074,9 +1135,21 @@ def portal_handler(record: dict, ap_ip: str) -> type[BaseHTTPRequestHandler]:
                 self.wfile.write(page)
 
         def do_GET(self) -> None:
+            if self.path.partition("?")[0] != "/":
+                self.send_response(302)
+                self.send_header("Location", portal_url)
+                self.send_header("Cache-Control", "no-store, max-age=0")
+                self.end_headers()
+                return
             self._respond(True)
 
         def do_HEAD(self) -> None:
+            if self.path.partition("?")[0] != "/":
+                self.send_response(302)
+                self.send_header("Location", portal_url)
+                self.send_header("Cache-Control", "no-store, max-age=0")
+                self.end_headers()
+                return
             self._respond(False)
 
         def do_POST(self) -> None:
@@ -1219,6 +1292,8 @@ def create_profile(ssid: str, password: str, ap: str, uplink: Optional[dict], pe
                   "permanent": permanent, "local_only": local_only, "portal": portal or {"enabled": False},
                   "status": "preparing", "uplink_state": None}
         put_record(record)
+        if record["portal"].get("hostname"):
+            write_portal_dns(record)
         if local_only:
             add_local_only_block(ap)
             if permanent:
@@ -1239,6 +1314,7 @@ def create_profile(ssid: str, password: str, ap: str, uplink: Optional[dict], pe
         # Best effort rollback. Keep the durable record if restoration fails.
         try:
             if "record" in locals():
+                remove_portal_dns(record)
                 remove_record(record)
             elif created:
                 nm(["connection", "delete", name])
@@ -1257,7 +1333,8 @@ def create_profile(ssid: str, password: str, ap: str, uplink: Optional[dict], pe
         say("Client-to-client Wi-Fi traffic is isolated; laptop services remain reachable when permitted by the laptop firewall.")
         if record["portal"].get("enabled"):
             portal_ip = get_ap_ipv4(ap) or "the hotspot gateway address"
-            say(f"Captive portal: http://{portal_ip}:{PORTAL_PORT}/")
+            hostname = record["portal"].get("hostname")
+            say(f"Captive portal: http://{hostname}/" if hostname else f"Captive portal: http://{portal_ip}:{PORTAL_PORT}/")
     else:
         say(f"Internet uplink: {uplink['device']}" if uplink else "Internet sharing uses the system's default route.")
     say("Use Undo / stop to remove it and restore the saved uplink settings.")
@@ -1326,6 +1403,7 @@ def setup_wizard(devices: list[dict]) -> None:
         say(f"Portal links open web services on the laptop. Each service must listen on the hotspot address or all interfaces, and the laptop firewall must allow its port.", "yellow")
         portal = {
             "enabled": True,
+            "hostname": "",
             "title": input(f"Portal heading [{ssid}]: ").strip() or f"Welcome to {ssid}",
             "message": input("Portal message [Local services are available below. Internet is not provided]: ").strip()
                        or "Local services are available below. Internet is not provided.",
@@ -1349,6 +1427,20 @@ def setup_wizard(devices: list[dict]) -> None:
                 continue
             description = input("  Description (optional): ").strip()
             portal["services"].append({"name": service_name, "scheme": scheme, "port": service_port, "path": path, "description": description})
+        try:
+            install_manifest = read_install_manifest()
+            default_hostname = install_manifest.get("portal_hostname", "lantern")
+        except LanternError:
+            default_hostname = "lantern"
+        while True:
+            hostname = input(f"Portal browser address [{default_hostname}] (enter 'none' to disable): ").strip().lower()
+            if hostname == "none":
+                break
+            hostname = hostname or default_hostname
+            if valid_portal_hostname(hostname):
+                portal["hostname"] = hostname.rstrip(".")
+                break
+            say("Use a DNS hostname such as lantern (letters, digits, and hyphens; no URL or port).", "yellow")
     mode = choose("Should this be temporary or permanent?", ["Temporary (stops when you exit)", "Permanent (starts automatically after reboot)"])
     permanent = bool(mode and mode.startswith("Permanent"))
     if local_only and permanent:
