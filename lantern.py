@@ -38,6 +38,12 @@ PORTAL_PORT = 8088
 SHARED_DNSMASQ_DIR = Path("/etc/NetworkManager/dnsmasq-shared.d")
 STATE_VERSION = 1
 REQUIRED_PACKAGES = ("python3", "network-manager", "iw", "nftables")
+RUNTIME_COMMAND_PACKAGES = {
+    "nmcli": "network-manager",
+    "iw": "iw",
+    "nft": "nftables",
+    "systemctl": "systemd",
+}
 INSTALLED_COMMAND = Path("/usr/local/bin/lantern")
 LEGACY_STATE = Path("/var/lib/netshare/profiles.json")
 LEGACY_INSTALL_MANIFEST = Path("/var/lib/netshare/install.json")
@@ -94,10 +100,12 @@ def require_system() -> bool:
     if os.geteuid() != 0:
         say("Please run with sudo: sudo python3 lantern.py", "yellow")
         return False
-    missing = [command for command in ("nmcli", "iw", "nft", "systemctl") if not shutil.which(command)]
+    missing = [command for command in RUNTIME_COMMAND_PACKAGES if not shutil.which(command)]
     if missing:
-        say("Missing required command(s): " + ", ".join(missing), "red")
-        say("Install them with: sudo apt install network-manager iw nftables")
+        say("LANtern cannot start because required system command(s) are missing: " + ", ".join(missing), "red")
+        packages = sorted({RUNTIME_COMMAND_PACKAGES[command] for command in missing})
+        say("Install or repair them with: sudo apt install " + " ".join(packages))
+        say("No hotspot changes were made.")
         return False
     rc, _, _ = run(["systemctl", "is-active", "--quiet", "NetworkManager"])
     if rc:
@@ -121,6 +129,10 @@ def require_linux_root() -> bool:
         say("Missing installation command(s): " + ", ".join(missing), "red")
         return False
     return True
+
+
+def missing_runtime_commands() -> list[str]:
+    return [command for command in RUNTIME_COMMAND_PACKAGES if not shutil.which(command)]
 
 
 def package_installed(package: str) -> bool:
@@ -405,6 +417,13 @@ def install_lantern() -> int:
         say("Installing required packages…")
         if not install_packages(missing):
             return 1
+    missing_commands = missing_runtime_commands()
+    if missing_commands:
+        say("Required system command(s) are still missing after package setup: " + ", ".join(missing_commands), "red")
+        packages = sorted({RUNTIME_COMMAND_PACKAGES[command] for command in missing_commands})
+        say("Install or repair them with: sudo apt install " + " ".join(packages))
+        say("LANtern was not installed. No LANtern command or startup service was changed.", "yellow")
+        return 1
     INSTALLED_COMMAND.parent.mkdir(parents=True, exist_ok=True)
     fd, temp_name = tempfile.mkstemp(prefix=".lantern.", dir=INSTALLED_COMMAND.parent)
     try:
