@@ -175,19 +175,19 @@ def file_sha256(path: Path) -> str:
 
 def read_install_manifest(path: Path = INSTALL_MANIFEST) -> dict:
     if not path.exists():
-        raise LanternError(f"No LANtern install record found at {path}; refusing to guess which files or packages to remove.")
+        raise LanternError(f"No LANtern install record found at {path}. Refusing to guess which files or packages to remove.")
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise LanternError(f"Cannot read installer record {path}: {exc}") from exc
     if not isinstance(data, dict) or data.get("version") not in (1, 2):
-        raise LanternError(f"Invalid installer record at {path}; it was left untouched.")
+        raise LanternError(f"Invalid installer record at {path}. It was left untouched.")
     package_key = "packages_missing_before_install" if data.get("version") == 2 else "packages_added"
     packages = data.get(package_key)
     if not isinstance(packages, list):
-        raise LanternError(f"Invalid package list in {path}; it was left untouched.")
+        raise LanternError(f"Invalid package list in {path}. It was left untouched.")
     if any(not isinstance(package, str) or not re.fullmatch(r"[a-z0-9][a-z0-9+.-]*", package) for package in packages):
-        raise LanternError(f"Invalid package list in {path}; it was left untouched.")
+        raise LanternError(f"Invalid package list in {path}. It was left untouched.")
     # Normalize old records without changing the on-disk file until install succeeds.
     data = {**data, "version": 2, "packages_missing_before_install": packages}
     data.pop("packages_added", None)
@@ -214,16 +214,16 @@ def validate_legacy_state_migration() -> bool:
         return False
     acquire_legacy_lock()
     if STATE.exists():
-        raise LanternError(f"Both old and new state files exist ({LEGACY_STATE} and {STATE}); neither was changed. Resolve this state conflict before upgrading.")
+        raise LanternError(f"Both old and new state files exist ({LEGACY_STATE} and {STATE}). Neither was changed. Resolve this state conflict before upgrading.")
     try:
         state = json.loads(LEGACY_STATE.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        raise LanternError(f"Cannot read old NetShare state {LEGACY_STATE}: {exc}; it was left untouched.") from exc
+        raise LanternError(f"Cannot read old NetShare state {LEGACY_STATE}: {exc}. It was left untouched.") from exc
     if not isinstance(state, dict) or state.get("version") != STATE_VERSION or not isinstance(state.get("profiles"), dict):
-        raise LanternError(f"Old NetShare state {LEGACY_STATE} is invalid; it was left untouched.")
+        raise LanternError(f"Old NetShare state {LEGACY_STATE} is invalid. It was left untouched.")
     for uuid, record in state["profiles"].items():
         if not isinstance(uuid, str) or not isinstance(record, dict) or record.get("uuid") != uuid:
-            raise LanternError(f"Old NetShare state {LEGACY_STATE} has an invalid profile record; it was left untouched.")
+            raise LanternError(f"Old NetShare state {LEGACY_STATE} has an invalid profile record. It was left untouched.")
     return True
 
 
@@ -252,7 +252,7 @@ def install_legacy_command_alias(verified_legacy_command: bool) -> None:
     if legacy_command_is_alias():
         return
     if not verified_legacy_command:
-        raise LanternError(f"{LEGACY_INSTALLED_COMMAND} exists but is not verified as an older LANtern installation; it was left untouched.")
+        raise LanternError(f"{LEGACY_INSTALLED_COMMAND} exists but is not verified as an older LANtern installation. It was left untouched.")
     temp_link = LEGACY_INSTALLED_COMMAND.with_name(f".{LEGACY_INSTALLED_COMMAND.name}.lantern-tmp-{os.getpid()}")
     try:
         temp_link.symlink_to(INSTALLED_COMMAND)
@@ -327,7 +327,7 @@ def install_packages(packages: list[str]) -> bool:
     say(plan.stdout.strip() or "APT reported no package changes.")
     say("APT package installation can run package maintainer scripts and change service state. LANtern will not remove these packages during uninstall or claim to restore those effects.", "yellow")
     if input("Proceed with this APT install? [y/N]: ").strip().lower() not in ("y", "yes"):
-        say("Package installation declined; LANtern was not installed.", "yellow")
+        say("Package installation declined. LANtern was not installed.", "yellow")
         return False
     try:
         # --no-remove protects against a changed package plan removing existing packages.
@@ -367,7 +367,7 @@ def install_lantern() -> int:
     legacy_command_verified = False
     if LEGACY_INSTALLED_COMMAND.exists() and not legacy_command_is_alias():
         if not legacy_manifest_exists:
-            say(f"{LEGACY_INSTALLED_COMMAND} exists without a verifiable old install record; it was left untouched.", "red")
+            say(f"{LEGACY_INSTALLED_COMMAND} exists without a verifiable old install record. It was left untouched.", "red")
             return 1
         try:
             legacy_manifest = read_install_manifest(LEGACY_INSTALL_MANIFEST)
@@ -375,7 +375,7 @@ def install_lantern() -> int:
             say(str(exc), "red")
             return 1
         if not legacy_manifest.get("sha256") or file_sha256(LEGACY_INSTALLED_COMMAND) != legacy_manifest["sha256"]:
-            say(f"{LEGACY_INSTALLED_COMMAND} does not match the old install record; it was left untouched.", "red")
+            say(f"{LEGACY_INSTALLED_COMMAND} does not match the old install record. It was left untouched.", "red")
             return 1
         legacy_command_verified = True
     manifest_path = INSTALL_MANIFEST if INSTALL_MANIFEST.exists() else LEGACY_INSTALL_MANIFEST
@@ -392,7 +392,7 @@ def install_lantern() -> int:
         return 1
     bootstrap_added = set(filter(None, os.environ.get("LANTERN_BOOTSTRAP_PACKAGES", "").split(",")))
     if not bootstrap_added.issubset(REQUIRED_PACKAGES):
-        say("Invalid bootstrap package record; refusing to continue.", "red")
+        say("Invalid bootstrap package record. Refusing to continue.", "red")
         return 1
     added = sorted(set(prior_added) | set(missing) | bootstrap_added)
     default_hostname = prior_manifest.get("portal_hostname", "lantern.lan")
@@ -404,7 +404,7 @@ def install_lantern() -> int:
         if valid_portal_hostname(candidate):
             default_hostname = candidate
             break
-        say("Use a DNS hostname such as lantern.lan (letters, digits, and hyphens; no URL or port).", "yellow")
+        say("Use a DNS hostname such as lantern.lan with letters, digits, and hyphens. Do not enter a URL or port.", "yellow")
     manifest = {**prior_manifest, "version": 2, "status": "installing", "packages_missing_before_install": added,
                 "portal_hostname": default_hostname,
                 "command": str(INSTALLED_COMMAND)}
@@ -412,7 +412,7 @@ def install_lantern() -> int:
     if missing:
         say("Updating apt package information…")
         if subprocess.run(["apt-get", "update"]).returncode:
-            say("apt-get update failed; LANtern was not installed.", "red")
+            say("apt-get update failed. LANtern was not installed.", "red")
             return 1
         say("Installing required packages…")
         if not install_packages(missing):
@@ -450,7 +450,7 @@ def install_lantern() -> int:
         if local_profiles:
             rc, _, _ = run(["systemctl", "is-active", "--quiet", "NetworkManager"])
             if rc:
-                say("Saved local-only profiles need startup migration. NetworkManager is inactive; start it and rerun install before relying on those hotspots.", "yellow")
+                say("Saved local-only profiles need startup migration. NetworkManager is inactive. Start it and rerun install before relying on those hotspots.", "yellow")
             else:
                 firewall_sync()
                 if any(record.get("permanent") for record in local_profiles):
@@ -471,7 +471,7 @@ def install_lantern() -> int:
     if shutil.which("systemctl"):
         rc, _, _ = run(["systemctl", "is-active", "--quiet", "NetworkManager"])
         if rc:
-            say("NetworkManager is not active. LANtern will need it running; check with systemctl status NetworkManager.", "yellow")
+            say("NetworkManager is not active. LANtern needs it running. Check with systemctl status NetworkManager.", "yellow")
     return 0
 
 
@@ -486,7 +486,7 @@ def uninstall_lantern() -> int:
     say("Uninstall removes LANtern-managed profiles, services, and files. APT packages and package-maintainer effects remain in their current state.", "yellow")
     expected_hash = manifest.get("sha256")
     if INSTALLED_COMMAND.exists() and (not expected_hash or file_sha256(INSTALLED_COMMAND) != expected_hash):
-        say(f"The installed command {INSTALLED_COMMAND} has changed or has no recorded checksum; refusing to remove it.", "red")
+        say(f"The installed command {INSTALLED_COMMAND} has changed or has no recorded checksum. Refusing to remove it.", "red")
         return 1
     try:
         profiles = managed_profiles()
@@ -501,7 +501,7 @@ def uninstall_lantern() -> int:
             say("Start NetworkManager and retry so LANtern can remove profiles and restore saved uplink settings.", "red")
             return 1
         if input("Stop and remove all listed LANtern hotspots before uninstalling? [y/N]: ").strip().lower() not in ("y", "yes"):
-            say("Uninstall cancelled; no profiles or app files were changed.")
+            say("Uninstall cancelled. No profiles or app files were changed.")
             return 1
         for profile in profiles:
             if not remove_record(profile):
@@ -523,7 +523,7 @@ def uninstall_lantern() -> int:
             if old_manifest.get("sha256") and file_sha256(LEGACY_INSTALLED_COMMAND) == old_manifest["sha256"]:
                 LEGACY_INSTALLED_COMMAND.unlink()
         except (LanternError, OSError):
-            say(f"Could not verify the old command at {LEGACY_INSTALLED_COMMAND}; it was left untouched.", "yellow")
+            say(f"Could not verify the old command at {LEGACY_INSTALLED_COMMAND}. It was left untouched.", "yellow")
     INSTALL_MANIFEST.unlink(missing_ok=True)
     if not LEGACY_INSTALLED_COMMAND.exists() or legacy_command_is_alias():
         LEGACY_INSTALL_MANIFEST.unlink(missing_ok=True)
@@ -652,7 +652,7 @@ def firewall_sync() -> int:
     profiles = [record for record in state["profiles"].values()
                 if record.get("local_only")]
     if any(not valid_iface_name(record.get("ap", "")) for record in profiles):
-        raise LanternError("A saved local-only profile has an invalid adapter name; firewall setup stopped.")
+        raise LanternError("A saved local-only profile has an invalid adapter name. Firewall setup stopped.")
     ensure_local_only_firewall()
     nft_script(f"flush set inet {NFT_TABLE} {NFT_SET}\n", "refresh")
     nft_script(f"flush set inet {NFT_TABLE} {PORTAL_SET}\n", "refresh")
@@ -711,7 +711,7 @@ def local_only_unit(enable: bool) -> None:
         except LanternError as exc:
             raise LanternError("Permanent local-only mode needs a verified LANtern installation. Run sudo sh install.sh first.") from exc
         if manifest.get("sha256") != file_sha256(INSTALLED_COMMAND):
-            raise LanternError("The installed LANtern command does not match its install record; reinstall LANtern before using permanent local-only mode.")
+            raise LanternError("The installed LANtern command does not match its install record. Reinstall LANtern before using permanent local-only mode.")
         state = load_state()
         for record in state["profiles"].values():
             if record.get("local_only") and record.get("permanent"):
@@ -803,12 +803,12 @@ def load_state() -> dict:
     try:
         state = json.loads(STATE.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        raise LanternError(f"Cannot read {STATE}: {exc}. The file was left untouched; fix or back it up before continuing.") from exc
+        raise LanternError(f"Cannot read {STATE}: {exc}. The file was left untouched. Fix it or back it up before continuing.") from exc
     if not isinstance(state, dict) or state.get("version") != STATE_VERSION or not isinstance(state.get("profiles"), dict):
-        raise LanternError(f"Unsupported or invalid LANtern state in {STATE}; state was left untouched.")
+        raise LanternError(f"Unsupported or invalid LANtern state in {STATE}. State was left untouched.")
     for uuid, record in state["profiles"].items():
         if not isinstance(uuid, str) or not isinstance(record, dict) or record.get("uuid") != uuid:
-            raise LanternError(f"Invalid profile record in {STATE}; state was left untouched.")
+            raise LanternError(f"Invalid profile record in {STATE}. State was left untouched.")
     return state
 
 
@@ -920,7 +920,7 @@ def show_adapters(devices: list[dict]) -> None:
         say(f"  {device['name']:<12} {device['state']:<18} {device['phy']:<8} {'AP supported' if device['ap'] else 'AP not confirmed'}")
         if device["connection"] and device["connection"] != "--":
             say(f"               Current connection: {device['connection']}")
-    say("AP mode is a driver capability; it does not guarantee simultaneous AP and client operation on one radio.")
+    say("AP mode is a driver capability. It does not guarantee simultaneous AP and client operation on one radio.")
 
 
 def managed_profiles() -> list[dict]:
@@ -963,10 +963,10 @@ def restore_uplink(record: dict) -> bool:
         return True
     uuid = saved.get("uuid")
     if not uuid:
-        say("Saved uplink information is invalid; route restoration needs manual attention.", "red")
+        say("Saved uplink information is invalid. Route restoration needs manual attention.", "red")
         return False
     if uuid not in {row["uuid"] for row in connection_rows()}:
-        say(f"The saved uplink profile {uuid} no longer exists; its previous route metric cannot be restored.", "yellow")
+        say(f"The saved uplink profile {uuid} no longer exists. Its previous route metric cannot be restored.", "yellow")
         return True
     metric = saved.get("metric") or "-1"
     rc, _, err = nm(["connection", "modify", uuid, "ipv4.route-metric", metric])
@@ -988,7 +988,7 @@ def profile_matches(record: dict) -> bool:
 def remove_record(record: dict) -> bool:
     """Remove only a profile whose exact UUID and name match our state record."""
     if not stop_portal(record):
-        say("The captive portal service could not be stopped; the profile was left in place.", "yellow")
+        say("The captive portal service could not be stopped. The profile was left in place.", "yellow")
         return False
     if profile_matches(record):
         nm(["connection", "down", record["uuid"]], timeout=30)
@@ -1354,7 +1354,7 @@ def create_profile(ssid: str, password: str, ap: str, uplink: Optional[dict], pe
     say(f"NetworkManager profile: {name} ({uuid})")
     if local_only:
         say("Internet access: blocked for hotspot clients (local-only mode).")
-        say("Client-to-client Wi-Fi traffic is isolated; laptop services remain reachable when permitted by the laptop firewall.")
+        say("Client-to-client Wi-Fi traffic is isolated. Laptop services remain reachable when permitted by the laptop firewall.")
         if record["portal"].get("enabled"):
             portal_ip = get_ap_ipv4(ap)
             hostname = record["portal"].get("hostname")
@@ -1408,7 +1408,7 @@ def setup_wizard(devices: list[dict]) -> None:
             selected = choose("Which connection should provide their internet?", uplink_labels, True)
             uplink = None if selected is None else uplinks[uplink_labels.index(selected)]
         else:
-            say("No other connected Wi-Fi or Ethernet uplink was found; NetworkManager will use the system default route.", "yellow")
+            say("No other connected Wi-Fi or Ethernet uplink was found. NetworkManager will use the system default route.", "yellow")
     ssid = input("\nNetwork name (SSID, 1–32 UTF-8 bytes): ").strip()
     if not ssid or len(ssid.encode("utf-8")) > 32:
         say("SSID must contain 1–32 UTF-8 bytes.", "red")
@@ -1469,7 +1469,7 @@ def setup_wizard(devices: list[dict]) -> None:
             if valid_portal_hostname(hostname):
                 portal["hostname"] = hostname.rstrip(".")
                 break
-            say("Use a DNS hostname such as lantern.lan (letters, digits, and hyphens; no URL or port).", "yellow")
+            say("Use a DNS hostname such as lantern.lan with letters, digits, and hyphens. Do not enter a URL or port.", "yellow")
     mode = choose("Should this be temporary or permanent?", ["Temporary (stops when you exit)", "Permanent (starts automatically after reboot)"])
     permanent = bool(mode and mode.startswith("Permanent"))
     if local_only and permanent:
@@ -1483,7 +1483,7 @@ def setup_wizard(devices: list[dict]) -> None:
     ap_info = next((d for d in devices if d["name"] == ap), None)
     uplink_info = next((d for d in devices if uplink and d["name"] == uplink["device"]), None)
     if ap_info and uplink_info and ap_info.get("phy") == uplink_info.get("phy"):
-        say("These adapters share one radio (PHY); simultaneous AP and uplink operation may not work.", "yellow")
+        say("These adapters share one radio (PHY). Simultaneous AP and uplink operation may not work.", "yellow")
     access_label = "local only (no internet)" if local_only else (uplink["device"] if uplink else "system default route")
     portal_label = "yes" if portal.get("enabled") else "no"
     say(f"\nWi-Fi name: {ssid}\nBroadcast adapter: {ap}\nAccess for clients: {access_label}\nCaptive portal: {portal_label}\nSaved across reboot: {'yes' if permanent else 'no'}")
@@ -1507,8 +1507,8 @@ def print_profiles() -> None:
         status = item.get("status", "unknown")
         existence = "present" if item["exists"] else "profile missing"
         access = "local-only" if item.get("local_only") else f"uplink={item.get('uplink') or 'default route'}"
-        portal_status = "; portal" if item.get("portal", {}).get("enabled") else ""
-        say(f"  {item['name']}  SSID={item.get('ssid', '?')}  AP={item.get('ap', '?')}  {access}{portal_status}  [{status}; {existence}]")
+        portal_status = ", portal" if item.get("portal", {}).get("enabled") else ""
+        say(f"  {item['name']}  SSID={item.get('ssid', '?')}  AP={item.get('ap', '?')}  {access}{portal_status}  [{status}, {existence}]")
 
 
 def recover_stale_temporary() -> None:

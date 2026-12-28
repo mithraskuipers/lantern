@@ -22,7 +22,7 @@ script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 bootstrap_packages=
 if ! command -v python3 >/dev/null 2>&1; then
     echo "Python 3 is missing. APT will show its package plan and ask before installing."
-    echo "APT installation can run package maintainer scripts and change service state; LANtern will leave packages installed during uninstall."
+    echo "APT installation can run package maintainer scripts and change service state. LANtern will leave packages installed during uninstall."
     apt-get update
     apt-get --no-install-recommends --no-remove install python3
     if ! command -v python3 >/dev/null 2>&1; then
