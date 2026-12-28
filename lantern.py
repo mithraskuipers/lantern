@@ -333,6 +333,9 @@ def install_packages(packages: list[str]) -> bool:
 def install_lantern() -> int:
     if not require_linux_root():
         return 1
+    if os.environ.get("LANTERN_INSTALL_NOTE_SHOWN") != "1":
+        say("Installation is needed for permanent local-only hotspots that start after reboot.")
+        say("Temporary hotspots can run directly from the project folder with: sudo python3 lantern.py")
     source = Path(__file__).resolve()
     if not source.is_file():
         say(f"Cannot find the LANtern program source at {source}.", "red")

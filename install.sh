@@ -14,6 +14,10 @@ if ! command -v apt-get >/dev/null 2>&1 || ! command -v dpkg-query >/dev/null 2>
     exit 1
 fi
 
+echo "Installation is needed for permanent local-only hotspots that start after reboot."
+echo "Temporary hotspots can run directly from this folder with: sudo python3 lantern.py"
+export LANTERN_INSTALL_NOTE_SHOWN=1
+
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 bootstrap_packages=
 if ! command -v python3 >/dev/null 2>&1; then
